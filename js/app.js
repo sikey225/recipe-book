@@ -1040,35 +1040,90 @@ function renderGroupedIngredientsHtml(ingredients, checkedSet) {
   return html;
 }
 
+function splitStageHeading(label) {
+  const clean = String(label || '').trim();
+  const match = clean.match(/^([^：:|｜]+)[：:]\s*(.+)$/);
+  if (match) {
+    return { title: match[1].trim(), meta: match[2].trim() };
+  }
+  const pipeMatch = clean.match(/^([^|｜]+)\s*[|｜]\s*(.+)$/);
+  if (pipeMatch) {
+    return { title: pipeMatch[1].trim(), meta: pipeMatch[2].trim() };
+  }
+  return { title: clean, meta: '' };
+}
+
 function renderGroupedStepsHtml(steps, checkedSet) {
-  let html = '';
-  let lastGroup = null;
-  let openList = false;
-
-  steps.forEach((step, idx) => {
-    const group = (step.group || '').trim();
-    if (group && group !== lastGroup) {
-      if (openList) html += '</div>';
-      html += `<div class="group-label">${escapeHtml(group)}</div><div class="check-list">`;
-      lastGroup = group;
-      openList = true;
-    } else if (!openList) {
-      html += '<div class="check-list">';
-      openList = true;
-    }
-
-    const key = `step-${idx}`;
-    const isChecked = checkedSet.has(key);
-    html += `
-      <button type="button" class="check-row ${isChecked ? 'checked' : ''}" data-check-key="${key}">
-        <span class="step-num" aria-hidden="true">${idx + 1}</span>
-        <span class="step-text">${escapeHtml(step.text)}</span>
-      </button>
+  const hasAnyGroup = steps.some((s) => (s.group || '').trim());
+  if (!hasAnyGroup) {
+    return `
+      <div class="check-list">
+        ${steps
+          .map((step, idx) => {
+            const key = `step-${idx}`;
+            const isChecked = checkedSet.has(key);
+            return `
+              <button type="button" class="check-row ${isChecked ? 'checked' : ''}" data-check-key="${key}">
+                <span class="step-num" aria-hidden="true">${idx + 1}</span>
+                <span class="step-text">${escapeHtml(step.text)}</span>
+              </button>`;
+          })
+          .join('')}
+      </div>
     `;
+  }
+
+  // 依連續相同階段分區，每區包成獨立的視覺分區卡片
+  const stages = [];
+  steps.forEach((step, idx) => {
+    const grp = (step.group || '').trim();
+    const last = stages[stages.length - 1];
+    if (!last || last.group !== grp) {
+      stages.push({ group: grp, items: [{ step, idx }] });
+    } else {
+      last.items.push({ step, idx });
+    }
   });
 
-  if (openList) html += '</div>';
-  return html;
+  return `
+    <div class="step-stages">
+      ${stages
+        .map((stage, stageIdx) => {
+          const { title, meta } = stage.group
+            ? splitStageHeading(stage.group)
+            : { title: `階段 ${stageIdx + 1}`, meta: '' };
+          const rangeText =
+            stage.items.length === 1
+              ? `第 ${stage.items[0].idx + 1} 步`
+              : `步驟 ${stage.items[0].idx + 1}–${stage.items[stage.items.length - 1].idx + 1}`;
+          return `
+            <div class="step-stage-block">
+              <div class="step-stage-header">
+                <div class="step-stage-title-wrap">
+                  <span class="step-stage-title">${escapeHtml(title)}</span>
+                  ${meta ? `<span class="step-stage-meta">${escapeHtml(meta)}</span>` : ''}
+                </div>
+                <span class="step-stage-range">${rangeText}</span>
+              </div>
+              <div class="check-list">
+                ${stage.items
+                  .map(({ step, idx }) => {
+                    const key = `step-${idx}`;
+                    const isChecked = checkedSet.has(key);
+                    return `
+                      <button type="button" class="check-row ${isChecked ? 'checked' : ''}" data-check-key="${key}">
+                        <span class="step-num" aria-hidden="true">${idx + 1}</span>
+                        <span class="step-text">${escapeHtml(step.text)}</span>
+                      </button>`;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
 }
 
 function renderNotesListHtml(notes) {
@@ -1304,7 +1359,34 @@ function renderEditView() {
     });
   });
 
-  mainViewEl.innerHTML = renderStructuredEditorHtml(state.draft, { isEdit: true });
+  mainViewEl.innerHTML = `
+    ${
+      recipe.rawText
+        ? `
+      <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+        <button type="button" class="btn btn-soft btn-sm" id="btn-reparse-raw" title="使用最新解析規則重新整理這道食譜的原始貼上文字">
+          ⚡ 重新解析原始全文（自動拆步驟分區）
+        </button>
+      </div>`
+        : ''
+    }
+    ${renderStructuredEditorHtml(state.draft, { isEdit: true })}
+  `;
+
+  const reparseBtn = document.getElementById('btn-reparse-raw');
+  if (reparseBtn) {
+    reparseBtn.addEventListener('click', () => {
+      const reparsed = parseRecipeText(recipe.rawText);
+      state.draft = {
+        ...reparsed,
+        title: state.draft.title || reparsed.title,
+        status: state.draft.status || recipe.status || 'todo',
+        tags: state.draft.tags.length > 0 ? state.draft.tags : reparsed.tags
+      };
+      renderEditView();
+      showToast('已重新解析！確認步驟分區後記得按底部儲存', 3200);
+    });
+  }
 
   bindStructuredEditorEvents({
     isEdit: true,
@@ -1393,9 +1475,9 @@ function renderStructuredEditorHtml(d, { isEdit }) {
       <div class="field">
         <label class="field-label" for="ed-steps">
           👩‍🍳 製作步驟
-          <span class="field-sub">一行一步，可用 [階段名稱] 分組</span>
+          <span class="field-sub">獨立一行寫 [小標題] 或 ## 小標題 就會自動分區（例如 [混合液體]）</span>
         </label>
-        <textarea id="ed-steps" class="textarea tall auto-grow" rows="12" placeholder="[事前準備]&#10;1. 烤箱預熱上火 180°C / 下火 170°C&#10;2. 粉類混合過篩">${escapeHtml(stepsToText(d.steps))}</textarea>
+        <textarea id="ed-steps" class="textarea tall auto-grow" rows="12" placeholder="[混合液體]&#10;1. 鮮奶微波加熱 30 秒&#10;2. 加入細砂糖與鹽拌勻&#10;&#10;[混合乾粉與水合靜置：靜置 30 分鐘｜自然起筋]&#10;3. 秤好高筋麵粉倒入酵母">${escapeHtml(stepsToText(d.steps))}</textarea>
       </div>
 
       <div class="field">

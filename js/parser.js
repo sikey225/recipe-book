@@ -206,8 +206,9 @@ function isMarkdownHeading(line) {
 
 function isStandaloneBoldOrBracketHeading(line) {
   const t = line.trim();
-  if (/^\*\*[^*]{1,36}\*\*[:：]?$/.test(t)) return true;
-  if (/^【[^】]{1,30}】[:：]?$/.test(t)) return true;
+  if (/^\*\*[^*]{1,64}\*\*[:：.。]?$/.test(t)) return true;
+  if (/^[【\[][^】\]]{1,56}[】\]][:：]?$/.test(t)) return true;
+  if (/^(?:階段[一二三四五六七八九十\d]+|Part\s*[A-Z\d]+|[一二三四五六七八九十]+[、.．])\s*.{1,45}$/i.test(t)) return true;
   if (/^(?:\d+[.、]\s*)[一-龥A-Za-z0-9／/與和\s]{2,22}[:：]?$/.test(t) && t.length <= 28) return true;
   return false;
 }
@@ -480,6 +481,42 @@ function parseIngredientsBlock(lines) {
   return result;
 }
 
+function isStepStageHeading(rawLine) {
+  const trimmed = rawLine.trim();
+  if (!trimmed) return false;
+
+  const stripped = stripMarkdownInline(trimmed);
+  if (!stripped) return false;
+
+  // 1. 明確的 Markdown 標題（### 階段名稱）或 [小標題] / 【小標題】
+  if (isMarkdownHeading(trimmed) && stripped.length <= 65) return true;
+  if (/^[【\[][^】\]]{1,56}[】\]][:：]?$/.test(trimmed)) return true;
+
+  // 2. 整行粗體標題（不以句號結尾，避免誤抓一整段粗體步驟說明）
+  if (/^\*\*[^*]{1,64}\*\*[:：.]?$/.test(trimmed) && !/。/.test(stripped)) return true;
+
+  // 3. 階段編號標題（如「階段一：混合液體」、「一、混合液體」、「Part 1: ...」）
+  if (
+    /^(?:階段[一二三四五六七八九十\d]+|Part\s*[A-Z\d]+|[一二三四五六七八九十]+[、.．])\s*.+$/i.test(stripped) &&
+    stripped.length <= 56 &&
+    !/。/.test(stripped)
+  ) {
+    return true;
+  }
+
+  // 4. 非數字／非條列開頭的獨立標題行（例如「混合乾粉與水合靜置: 靜置 30 分鐘 | 自然起筋.」或「混合液體：」）
+  const isNumberedOrBullet = /^(?:Step\s*\d+|\d+[.、)）]|\(\d+\)|（\d+）|[-*•・▪▸◦])\s*/i.test(trimmed);
+  if (!isNumberedOrBullet && stripped.length <= 56 && !/。/.test(stripped)) {
+    if (/[|｜]/.test(stripped) || /[:：]$/.test(stripped)) return true;
+    // 沒有句號且不帶動詞長句的簡短標題行（例如「事前準備」「混合液體」）
+    if (stripped.length <= 22 && !/[，,；;]/.test(stripped) && !/^(小提示|注意|提示|👉|⚠️)/.test(stripped)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function parseStepsBlock(lines) {
   const steps = [];
   let currentGroup = '';
@@ -488,14 +525,10 @@ function parseStepsBlock(lines) {
     const trimmed = raw.trim();
     if (!trimmed || /^---+$/.test(trimmed)) continue;
 
-    // 步驟階段標題（例如 ### 事前準備、**階段一：混合攪拌**、【烘烤與冷卻】）
-    const isStageHeading =
-      (isMarkdownHeading(trimmed) || isStandaloneBoldOrBracketHeading(trimmed)) &&
-      !/^\d+[.、)）]\s*.{15,}/.test(stripMarkdownInline(trimmed));
-
-    if (isStageHeading) {
-      const heading = cleanHeadingCandidate(trimmed);
-      if (heading && heading.length <= 28) {
+    // 步驟階段小標題（如 ### 混合液體、**階段二：混合乾粉與水合靜置**、混合乾粉與水合靜置: 靜置 30 分鐘 | 自然起筋）
+    if (isStepStageHeading(trimmed)) {
+      const heading = cleanHeadingCandidate(trimmed).replace(/[.。]\s*$/, '').trim();
+      if (heading && heading.length <= 60) {
         currentGroup = heading;
         continue;
       }
@@ -831,7 +864,7 @@ export function textToSteps(text) {
   for (const raw of lines) {
     const t = raw.trim();
     if (!t) continue;
-    const grpMatch = t.match(/^[\[【](.+?)[\]】]$/);
+    const grpMatch = t.match(/^[\[【](.+?)[\]】]$/) || t.match(/^#{1,4}\s+(.+)$/);
     if (grpMatch) {
       currentGroup = grpMatch[1].trim();
       continue;
