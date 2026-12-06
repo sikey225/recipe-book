@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#EFEAE3"/>
+  <rect x="32" y="32" width="448" height="448" rx="88" fill="#FFFEFC" stroke="#DDD2C5" stroke-width="10"/>
+  <!-- Notebook spine accent -->
+  <rect x="96" y="100" width="36" height="312" rx="14" fill="#6E4F3A"/>
+  <!-- Notebook pages -->
+  <rect x="132" y="100" width="276" height="312" rx="22" fill="#F8F4EE" stroke="#6E4F3A" stroke-width="14"/>
+  <!-- Caramel almond bookmark ribbon -->
+  <path d="M318 100 v76 l24 -18 l24 18 v-76 z" fill="#B6885A"/>
+  <!-- Recipe lines -->
+  <path d="M210 212 h132" stroke="#6E4F3A" stroke-width="14" stroke-linecap="round"/>
+  <path d="M210 264 h104" stroke="#A6907E" stroke-width="14" stroke-linecap="round"/>
+  <path d="M210 316 h122" stroke="#A6907E" stroke-width="14" stroke-linecap="round"/>
+  <!-- Checkmark dots -->
+  <circle cx="176" cy="212" r="10" fill="#6E4F3A"/>
+  <circle cx="176" cy="264" r="10" fill="#6E4F3A"/>
+  <circle cx="176" cy="316" r="10" fill="#B6885A"/>
+</svg>
