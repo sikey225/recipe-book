@@ -52,6 +52,11 @@ export function generateId(prefix = 'rec') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export function normalizeStatus(status) {
+  if (status === 'tweaking') return 'okay';
+  return ['todo', 'favorite', 'good', 'okay'].includes(status) ? status : 'todo';
+}
+
 export function loadRecipes() {
   try {
     const raw = localStorage.getItem(KEYS.RECIPES);
@@ -61,7 +66,9 @@ export function loadRecipes() {
       return seeds;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed)
+      ? parsed.map((r) => ({ ...r, status: normalizeStatus(r?.status) }))
+      : [];
   } catch (err) {
     console.error('讀取食譜失敗:', err);
     return [];
@@ -170,7 +177,7 @@ export function extractRecipesFromPayload(payload) {
       steps: Array.isArray(r.steps) ? r.steps : [],
       tips: Array.isArray(r.tips) ? r.tips : [],
       tags: Array.isArray(r.tags) ? r.tags : [],
-      status: ['todo', 'favorite', 'tweaking'].includes(r.status) ? r.status : 'todo',
+      status: normalizeStatus(r.status),
       notes: Array.isArray(r.notes) ? r.notes : [],
       rawText: String(r.rawText || ''),
       createdAt: Number(r.createdAt) || Date.now(),

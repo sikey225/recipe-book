@@ -25,8 +25,9 @@ import { pingGas, backupToGas, restoreFromGas } from './gas-sync.js';
 
 const STATUS_META = {
   todo: { label: '待試做', emoji: '🌱' },
-  favorite: { label: '常煮', emoji: '★' },
-  tweaking: { label: '微調中', emoji: '✎' }
+  favorite: { label: '常做', emoji: '★' },
+  good: { label: '好吃', emoji: '♥' },
+  okay: { label: '普通', emoji: '○' }
 };
 
 const state = {
@@ -438,7 +439,8 @@ function renderHome() {
     all: state.recipes.length,
     todo: state.recipes.filter((r) => r.status === 'todo').length,
     favorite: state.recipes.filter((r) => r.status === 'favorite').length,
-    tweaking: state.recipes.filter((r) => r.status === 'tweaking').length
+    good: state.recipes.filter((r) => r.status === 'good').length,
+    okay: state.recipes.filter((r) => r.status === 'okay').length
   };
 
   const allTags = getAllTagsSorted();
@@ -468,10 +470,13 @@ function renderHome() {
         🌱 待試做 (${statusCounts.todo})
       </button>
       <button type="button" class="chip ${state.statusFilter === 'favorite' ? 'active' : ''}" data-status="favorite">
-        ★ 常煮 (${statusCounts.favorite})
+        ★ 常做 (${statusCounts.favorite})
       </button>
-      <button type="button" class="chip ${state.statusFilter === 'tweaking' ? 'active' : ''}" data-status="tweaking">
-        ✎ 微調中 (${statusCounts.tweaking})
+      <button type="button" class="chip ${state.statusFilter === 'good' ? 'active' : ''}" data-status="good">
+        ♥ 好吃 (${statusCounts.good})
+      </button>
+      <button type="button" class="chip ${state.statusFilter === 'okay' ? 'active' : ''}" data-status="okay">
+        ○ 普通 (${statusCounts.okay})
       </button>
       ${
         allTags.length > 0
@@ -680,12 +685,6 @@ function renderHomeListOnly() {
 
 function renderRecipeCardHtml(r) {
   const status = STATUS_META[r.status] || STATUS_META.todo;
-  const ingSummary = (r.ingredients || [])
-    .slice(0, 6)
-    .map((i) => i.name)
-    .filter(Boolean)
-    .join('・');
-  const firstOven = (r.bakingParams || [])[0] || '';
   const notesCount = (r.notes || []).length;
 
   return `
@@ -694,22 +693,18 @@ function renderRecipeCardHtml(r) {
         <h2 class="recipe-card-title">${escapeHtml(r.title)}</h2>
         <span class="status-pill ${escapeHtml(r.status)}">${status.emoji} ${status.label}</span>
       </div>
-      ${firstOven ? `<div class="recipe-card-oven">🔥 ${escapeHtml(firstOven)}</div>` : ''}
       ${r.calories ? `<div class="calorie-badge">⚡ ${escapeHtml(r.calories)}</div>` : ''}
       ${
-        ingSummary
-          ? `<p class="recipe-card-summary">${escapeHtml(ingSummary)}${r.ingredients.length > 6 ? '…' : ''}</p>`
-          : r.intro
-          ? `<p class="recipe-card-summary">${escapeHtml(r.intro)}</p>`
+        (r.tags || []).length > 0 || notesCount > 0
+          ? `<div class="recipe-card-tags">
+              ${(r.tags || [])
+                .slice(0, 5)
+                .map((t) => `<span class="mini-tag">#${escapeHtml(t)}</span>`)
+                .join('')}
+              ${notesCount > 0 ? `<span class="mini-tag note-indicator">📝 ${notesCount} 則筆記</span>` : ''}
+            </div>`
           : ''
       }
-      <div class="recipe-card-tags">
-        ${(r.tags || [])
-          .slice(0, 5)
-          .map((t) => `<span class="mini-tag">#${escapeHtml(t)}</span>`)
-          .join('')}
-        ${notesCount > 0 ? `<span class="mini-tag note-indicator">📝 ${notesCount} 則筆記</span>` : ''}
-      </div>
     </button>
   `;
 }
@@ -1413,7 +1408,7 @@ function renderStructuredEditorHtml(d, { isEdit }) {
       </div>
 
       <div class="field">
-        <span class="field-label">狀態</span>
+        <span class="field-label">評價分類</span>
         <div class="status-switcher">
           ${Object.entries(STATUS_META)
             .map(

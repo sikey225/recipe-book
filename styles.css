@@ -30,13 +30,15 @@
   --oven-border: #B6885A;
   --oven-ink: #724D27;
 
-  /* Status Badges */
+  /* Status / Rating Badges */
   --status-todo-bg: #F8EFDC;
   --status-todo-ink: #8A652A;
-  --status-fav-bg: #E9F0E7;
-  --status-fav-ink: #456348;
-  --status-tweak-bg: #EFE6DE;
-  --status-tweak-ink: #6E4B35;
+  --status-fav-bg: #E6EFE4;
+  --status-fav-ink: #3B5E3E;
+  --status-good-bg: #F7E8E1;
+  --status-good-ink: #9E4D36;
+  --status-okay-bg: #EFECE7;
+  --status-okay-ink: #72675F;
 
   /* Danger */
   --danger: #AE4740;
@@ -634,12 +636,12 @@ button {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 14px 15px;
+  padding: 16px 17px;
   box-shadow: var(--shadow-sm);
   transition: transform 0.12s, border-color 0.15s;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 10px;
   position: relative;
 }
 
@@ -653,25 +655,25 @@ button {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
 .recipe-card-title {
   margin: 0;
-  font-size: 1.06rem;
-  font-weight: 700;
+  font-size: 1.22rem;
+  font-weight: 800;
   color: var(--ink);
-  line-height: 1.35;
+  line-height: 1.38;
 }
 
 .status-pill {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 8px;
+  gap: 4px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 0.74rem;
+  font-size: 0.84rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -686,9 +688,14 @@ button {
   color: var(--status-fav-ink);
 }
 
-.status-pill.tweaking {
-  background: var(--status-tweak-bg);
-  color: var(--status-tweak-ink);
+.status-pill.good {
+  background: var(--status-good-bg);
+  color: var(--status-good-ink);
+}
+
+.status-pill.okay {
+  background: var(--status-okay-bg);
+  color: var(--status-okay-ink);
 }
 
 .recipe-card-summary {
@@ -719,7 +726,7 @@ button {
 }
 
 .calorie-badge {
-  font-size: 0.8rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: #6B5327;
   background: #FAF1DF;
@@ -740,16 +747,16 @@ button {
 .recipe-card-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
   align-items: center;
 }
 
 .mini-tag {
-  font-size: 0.74rem;
+  font-size: 0.84rem;
   color: var(--ink-secondary);
   background: var(--bg-paper-deep);
-  padding: 2px 8px;
-  border-radius: 6px;
+  padding: 3px 10px;
+  border-radius: 7px;
 }
 
 .mini-tag.note-indicator {
@@ -838,10 +845,16 @@ button {
   border-color: #9CC2A4;
 }
 
-.status-opt.active.tweaking {
-  background: var(--status-tweak-bg);
-  color: var(--status-tweak-ink);
-  border-color: var(--accent-border);
+.status-opt.active.good {
+  background: var(--status-good-bg);
+  color: var(--status-good-ink);
+  border-color: #DFB5A4;
+}
+
+.status-opt.active.okay {
+  background: var(--status-okay-bg);
+  color: var(--status-okay-ink);
+  border-color: #C9C1B9;
 }
 
 /* Sticky Progress & Reset Bar */
