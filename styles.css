@@ -1138,9 +1138,9 @@ button {
 
 .step-text {
   flex: 1;
-  font-size: 1.12rem;
-  line-height: 1.72;
-  letter-spacing: 0.01em;
+  font-size: 1.18rem;
+  line-height: 1.75;
+  letter-spacing: 0.015em;
   color: var(--ink);
   white-space: pre-line;
 }

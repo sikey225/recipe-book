@@ -1,8 +1,8 @@
-const CACHE_NAME = 'recipe-book-v10';
+const CACHE_NAME = 'recipe-book-v11';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
+  './styles.css?v=11',
   './manifest.json',
   './icon.svg',
   './js/app.js',
@@ -26,14 +26,14 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first for easy GitHub Pages updates, falling back to cache offline
+// Network-first with cache: 'no-cache' so GitHub Pages updates appear immediately on mobile
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
