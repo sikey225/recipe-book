@@ -986,14 +986,14 @@ button {
 }
 
 .group-label {
-  font-size: 0.8rem;
+  font-size: 0.86rem;
   font-weight: 700;
   color: var(--accent-dark);
   background: var(--accent-soft);
   display: inline-block;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 6px;
-  margin: 10px 0 6px;
+  margin: 12px 0 8px;
 }
 
 .group-label:first-of-type {
@@ -1114,14 +1114,14 @@ button {
 /* Steps */
 .step-num {
   flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  margin-top: 1px;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent-dark);
   border: 1.5px solid var(--accent-border);
-  font-size: 0.78rem;
+  font-size: 0.88rem;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -1138,8 +1138,9 @@ button {
 
 .step-text {
   flex: 1;
-  font-size: 0.96rem;
-  line-height: 1.62;
+  font-size: 1.12rem;
+  line-height: 1.72;
+  letter-spacing: 0.01em;
   color: var(--ink);
   white-space: pre-line;
 }
