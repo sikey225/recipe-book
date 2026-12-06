@@ -266,13 +266,16 @@ function parseMarkdownTable(lines, currentGroup) {
   const rows = [];
   let headerMap = null;
   let startIdx = 0;
+  let activeGroup = currentGroup || '';
 
   if (lines.length >= 2 && isTableSeparator(lines[1])) {
     const headers = splitTableCells(lines[0]);
-    headerMap = { name: -1, amount: -1, percent: -1, note: -1 };
+    headerMap = { group: -1, name: -1, amount: -1, percent: -1, note: -1 };
     headers.forEach((h, i) => {
       const lower = h.toLowerCase();
-      if (/材料|食材|品項|項目|名稱|原料/.test(h)) {
+      if (/分組|組別|分類|類別|group|part/i.test(h)) {
+        if (headerMap.group === -1) headerMap.group = i;
+      } else if (/材料|食材|品項|項目|名稱|原料/.test(h)) {
         if (headerMap.name === -1) headerMap.name = i;
       } else if (/百分比|%|比例/.test(lower)) {
         if (headerMap.percent === -1) headerMap.percent = i;
@@ -282,8 +285,10 @@ function parseMarkdownTable(lines, currentGroup) {
         if (headerMap.note === -1) headerMap.note = i;
       }
     });
-    if (headerMap.name === -1) headerMap.name = 0;
-    if (headerMap.amount === -1 && headers.length >= 2) headerMap.amount = 1;
+    if (headerMap.name === -1) headerMap.name = headerMap.group === 0 ? 1 : 0;
+    if (headerMap.amount === -1 && headers.length >= headerMap.name + 2) {
+      headerMap.amount = headerMap.name + 1;
+    }
     startIdx = 2;
   }
 
@@ -298,15 +303,25 @@ function parseMarkdownTable(lines, currentGroup) {
     let note = '';
 
     if (headerMap) {
+      if (headerMap.group >= 0 && cells[headerMap.group]) {
+        activeGroup = cells[headerMap.group];
+      }
       name = cells[headerMap.name] || '';
       amount = headerMap.amount >= 0 ? (cells[headerMap.amount] || '') : '';
       percent = headerMap.percent >= 0 ? (cells[headerMap.percent] || '') : '';
       note = headerMap.note >= 0 ? (cells[headerMap.note] || '') : '';
       // 若還有未映射欄位且 note 為空，補進去
       if (!note && cells.length > 2) {
-        const extras = cells.filter((_, idx) =>
-          idx !== headerMap.name && idx !== headerMap.amount && idx !== headerMap.percent && idx !== headerMap.note
-        ).filter(Boolean);
+        const extras = cells
+          .filter(
+            (_, idx) =>
+              idx !== headerMap.group &&
+              idx !== headerMap.name &&
+              idx !== headerMap.amount &&
+              idx !== headerMap.percent &&
+              idx !== headerMap.note
+          )
+          .filter(Boolean);
         if (extras.length) note = extras.join(' · ');
       }
     } else {
@@ -332,7 +347,7 @@ function parseMarkdownTable(lines, currentGroup) {
 
     if (name) {
       rows.push({
-        group: currentGroup || '',
+        group: activeGroup,
         name,
         amount,
         percent,
@@ -448,6 +463,12 @@ function parseIngredientsBlock(lines) {
       continue;
     }
 
+    // 略過表格上方的引用說明（> 麵糰總重約 416g...），避免混進材料勾選列
+    if (/^>\s*/.test(trimmed)) {
+      i++;
+      continue;
+    }
+
     // Markdown 表格區塊
     if (isTableRow(trimmed)) {
       const tableLines = [];
@@ -481,7 +502,7 @@ function parseIngredientsBlock(lines) {
   return result;
 }
 
-function isStepStageHeading(rawLine) {
+function isStepStageHeading(rawLine, nextNonEmptyLine = '') {
   const trimmed = rawLine.trim();
   if (!trimmed) return false;
 
@@ -504,7 +525,17 @@ function isStepStageHeading(rawLine) {
     return true;
   }
 
-  // 4. 非數字／非條列開頭的獨立標題行（例如「混合乾粉與水合靜置: 靜置 30 分鐘 | 自然起筋.」或「混合液體：」）
+  // 4. Gemini 常見巢狀編號階段標題：例如「1. **準備溫熱液體:** 約 3 分鐘｜液體微溫不燙手.」
+  const numberedBoldStage = /^\d+[.、)）]\s*\*\*[^*]{2,32}[:：]?\*\*(?:\s*[:：]?\s*.{0,50})?$/.test(trimmed);
+  if (numberedBoldStage && !/。/.test(stripped)) {
+    const nextStartsAtOne = /^\s*1[.、)）]\s+/.test(nextNonEmptyLine || '');
+    const hasStageMeta = /[|｜]|[:：]\s*\S+/.test(stripped);
+    if (nextStartsAtOne || (hasStageMeta && stripped.length <= 56)) {
+      return true;
+    }
+  }
+
+  // 5. 非數字／非條列開頭的獨立標題行（例如「混合乾粉與水合靜置: 靜置 30 分鐘 | 自然起筋.」或「混合液體：」）
   const isNumberedOrBullet = /^(?:Step\s*\d+|\d+[.、)）]|\(\d+\)|（\d+）|[-*•・▪▸◦])\s*/i.test(trimmed);
   if (!isNumberedOrBullet && stripped.length <= 56 && !/。/.test(stripped)) {
     if (/[|｜]/.test(stripped) || /[:：]$/.test(stripped)) return true;
@@ -521,12 +552,23 @@ function parseStepsBlock(lines) {
   const steps = [];
   let currentGroup = '';
 
-  for (const raw of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
     const trimmed = raw.trim();
     if (!trimmed || /^---+$/.test(trimmed)) continue;
 
-    // 步驟階段小標題（如 ### 混合液體、**階段二：混合乾粉與水合靜置**、混合乾粉與水合靜置: 靜置 30 分鐘 | 自然起筋）
-    if (isStepStageHeading(trimmed)) {
+    // 找下一個非空行，協助判斷巢狀編號階段標題（例如 2. **階段名:** ... 底下又從 1. 開始）
+    let nextNonEmpty = '';
+    for (let j = i + 1; j < lines.length; j++) {
+      const nt = lines[j].trim();
+      if (nt && !/^---+$/.test(nt)) {
+        nextNonEmpty = nt;
+        break;
+      }
+    }
+
+    // 步驟階段小標題
+    if (isStepStageHeading(trimmed, nextNonEmpty)) {
       const heading = cleanHeadingCandidate(trimmed).replace(/[.。]\s*$/, '').trim();
       if (heading && heading.length <= 60) {
         currentGroup = heading;
