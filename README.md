@@ -33,7 +33,7 @@
 2. 打開本專案的 [`gas/Code.gs`](./gas/Code.gs)，把內容**全部複製貼上**覆蓋原本的 `Code.gs`。
 3. 將第 14 行的 `SECRET_TOKEN` 改成你自己的密鑰，例如：
    ```javascript
-   const SECRET_TOKEN = 'my-baking-secret-2026';
+   const SECRET_TOKEN = '0000';
    ```
 4. 點右上角 **「部署」→「新增部署作業」**：
    - 類型選擇 **「網頁應用程式」**
