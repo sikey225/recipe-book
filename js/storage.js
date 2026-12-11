@@ -67,7 +67,12 @@ export function loadRecipes() {
     }
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
-      ? parsed.map((r) => ({ ...r, status: normalizeStatus(r?.status) }))
+      ? parsed.map((r) => ({
+          ...r,
+          status: normalizeStatus(r?.status),
+          pinned: Boolean(r?.pinned),
+          pinnedAt: Number(r?.pinnedAt) || 0
+        }))
       : [];
   } catch (err) {
     console.error('讀取食譜失敗:', err);
@@ -178,6 +183,8 @@ export function extractRecipesFromPayload(payload) {
       tips: Array.isArray(r.tips) ? r.tips : [],
       tags: Array.isArray(r.tags) ? r.tags : [],
       status: normalizeStatus(r.status),
+      pinned: Boolean(r.pinned),
+      pinnedAt: Number(r.pinnedAt) || 0,
       notes: Array.isArray(r.notes) ? r.notes : [],
       rawText: String(r.rawText || ''),
       createdAt: Number(r.createdAt) || Date.now(),

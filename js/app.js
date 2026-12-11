@@ -135,13 +135,103 @@ function getRecipeById(id) {
   return state.recipes.find((r) => r.id === id) || null;
 }
 
+function sortRecipesInPlace(list) {
+  list.sort((a, b) => {
+    const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+    if (pinDiff !== 0) return pinDiff;
+    if (a.pinned && b.pinned) {
+      return (b.pinnedAt || b.updatedAt || 0) - (a.pinnedAt || a.updatedAt || 0);
+    }
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
+}
+
 function persistRecipes({ markDirty = true } = {}) {
-  state.recipes.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  sortRecipesInPlace(state.recipes);
   saveRecipes(state.recipes);
   if (markDirty) {
     state.settings = saveSettings({ hasUnsyncedChanges: true });
   }
 }
+
+function togglePinRecipe(recipe) {
+  if (!recipe) return;
+  recipe.pinned = !recipe.pinned;
+  recipe.pinnedAt = recipe.pinned ? Date.now() : 0;
+  recipe.updatedAt = Date.now();
+  persistRecipes();
+  showToast(recipe.pinned ? `📌 已釘選「${recipe.title}」到最上方` : `已取消釘選「${recipe.title}」`);
+}
+
+/* ==========================================================================
+   Screen Wake Lock（進入食譜頁自動保持螢幕常亮）
+   ========================================================================== */
+
+let wakeLockSentinel = null;
+let wakeLockActive = false;
+const wakeLockSupported = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
+
+function updateWakeLockBadge() {
+  const badge = document.getElementById('wake-lock-badge');
+  if (!badge) return;
+  if (!wakeLockSupported) {
+    badge.hidden = true;
+    return;
+  }
+  badge.hidden = false;
+  badge.classList.toggle('active', wakeLockActive);
+  badge.textContent = wakeLockActive ? '☀️ 螢幕常亮中' : '☀️ 點此保持常亮';
+}
+
+async function acquireWakeLock() {
+  if (!wakeLockSupported || state.view !== 'detail' || document.visibilityState !== 'visible') {
+    return false;
+  }
+  if (wakeLockSentinel && !wakeLockSentinel.released) {
+    wakeLockActive = true;
+    updateWakeLockBadge();
+    return true;
+  }
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    wakeLockSentinel = sentinel;
+    wakeLockActive = true;
+    sentinel.addEventListener('release', () => {
+      if (wakeLockSentinel === sentinel) {
+        wakeLockSentinel = null;
+        wakeLockActive = false;
+        updateWakeLockBadge();
+      }
+    });
+    updateWakeLockBadge();
+    return true;
+  } catch {
+    wakeLockActive = false;
+    updateWakeLockBadge();
+    return false;
+  }
+}
+
+async function releaseWakeLock() {
+  if (wakeLockSentinel) {
+    const s = wakeLockSentinel;
+    wakeLockSentinel = null;
+    wakeLockActive = false;
+    try {
+      await s.release();
+    } catch {
+      // ignore release errors
+    }
+  } else {
+    wakeLockActive = false;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.view === 'detail') {
+    acquireWakeLock();
+  }
+});
 
 function persistTagPresets({ markDirty = true } = {}) {
   saveTagPresets(state.tagPresets);
@@ -337,6 +427,12 @@ function cloneRecipeToDraft(recipe) {
 function render() {
   fabAddEl.hidden = state.view !== 'home';
 
+  if (state.view === 'detail') {
+    acquireWakeLock();
+  } else {
+    releaseWakeLock();
+  }
+
   if (state.view === 'home') renderHome();
   else if (state.view === 'detail') renderDetail();
   else if (state.view === 'paste') renderPasteView();
@@ -355,7 +451,7 @@ function getFilteredRecipes() {
     .split(/\s+/)
     .filter(Boolean);
 
-  return state.recipes.filter((r) => {
+  const matched = state.recipes.filter((r) => {
     if (state.statusFilter !== 'all' && r.status !== state.statusFilter) {
       return false;
     }
@@ -383,6 +479,9 @@ function getFilteredRecipes() {
     }
     return true;
   });
+
+  sortRecipesInPlace(matched);
+  return matched;
 }
 
 function getAllTagsSorted() {
@@ -680,6 +779,21 @@ function renderHomeListOnly() {
     card.addEventListener('click', () => {
       navigate(`#recipe/${encodeURIComponent(card.dataset.id)}`);
     });
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        navigate(`#recipe/${encodeURIComponent(card.dataset.id)}`);
+      }
+    });
+  });
+
+  region.querySelectorAll('[data-pin-id]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const target = getRecipeById(btn.dataset.pinId);
+      togglePinRecipe(target);
+      renderHome();
+    });
   });
 }
 
@@ -688,12 +802,22 @@ function renderRecipeCardHtml(r) {
   const notesCount = (r.notes || []).length;
 
   return `
-    <button type="button" class="recipe-card" data-id="${escapeHtml(r.id)}">
+    <article class="recipe-card ${r.pinned ? 'is-pinned' : ''}" data-id="${escapeHtml(r.id)}" role="button" tabindex="0">
       <div class="recipe-card-top">
-        <h2 class="recipe-card-title">${escapeHtml(r.title)}</h2>
-        <span class="status-pill ${escapeHtml(r.status)}">${status.emoji} ${status.label}</span>
+        <h2 class="recipe-card-title">${r.pinned ? '<span class="pin-inline-mark" aria-hidden="true">📌</span> ' : ''}${escapeHtml(r.title)}</h2>
+        <div class="recipe-card-actions">
+          <span class="status-pill ${escapeHtml(r.status)}">${status.emoji} ${status.label}</span>
+          <button
+            type="button"
+            class="pin-card-btn ${r.pinned ? 'pinned' : ''}"
+            data-pin-id="${escapeHtml(r.id)}"
+            title="${r.pinned ? '取消釘選置頂' : '暫時釘選到最上方（適合隔夜製作）'}"
+            aria-label="${r.pinned ? '取消釘選' : '釘選到最上方'}"
+          >
+            ${r.pinned ? '📌' : '📍'}
+          </button>
+        </div>
       </div>
-      ${r.calories ? `<div class="calorie-badge">⚡ ${escapeHtml(r.calories)}</div>` : ''}
       ${
         (r.tags || []).length > 0 || notesCount > 0
           ? `<div class="recipe-card-tags">
@@ -705,7 +829,7 @@ function renderRecipeCardHtml(r) {
             </div>`
           : ''
       }
-    </button>
+    </article>
   `;
 }
 
@@ -760,15 +884,20 @@ function renderDetail() {
       ${recipe.intro ? `<p class="detail-intro">${escapeHtml(recipe.intro)}</p>` : ''}
       ${recipe.calories ? `<div class="calorie-badge detail-calorie">⚡ 熱量估算：${escapeHtml(recipe.calories)}</div>` : ''}
 
-      <div class="status-switcher" role="group" aria-label="食譜狀態">
-        ${Object.entries(STATUS_META)
-          .map(
-            ([key, meta]) => `
-          <button type="button" class="status-opt ${key} ${recipe.status === key ? 'active' : ''}" data-set-status="${key}">
-            ${meta.emoji} ${meta.label}
-          </button>`
-          )
-          .join('')}
+      <div class="detail-meta-row">
+        <div class="status-switcher" role="group" aria-label="食譜評價分類">
+          ${Object.entries(STATUS_META)
+            .map(
+              ([key, meta]) => `
+            <button type="button" class="status-opt ${key} ${recipe.status === key ? 'active' : ''}" data-set-status="${key}">
+              ${meta.emoji} ${meta.label}
+            </button>`
+            )
+            .join('')}
+        </div>
+        <button type="button" class="detail-pin-btn ${recipe.pinned ? 'pinned' : ''}" id="btn-detail-pin">
+          ${recipe.pinned ? '📌 已釘選置頂' : '📍 釘選到最上'}
+        </button>
       </div>
 
       ${
@@ -786,7 +915,10 @@ function renderDetail() {
       <section class="progress-bar-card" aria-label="防誤觸勾選進度">
         <div class="progress-info">
           <div class="progress-text">
-            <span>防誤觸閱讀模式・點擊項目打勾</span>
+            <span>
+              防誤觸閱讀模式
+              ${wakeLockSupported ? '<button type="button" id="wake-lock-badge" class="wake-lock-pill">☀️ 螢幕常亮中</button>' : ''}
+            </span>
             <span id="progress-counter">${checkedCount} / ${totalCheckable}</span>
           </div>
           <div class="progress-track">
@@ -797,6 +929,11 @@ function renderDetail() {
           ↺ 重設
         </button>
       </section>`
+        : wakeLockSupported
+        ? `
+      <div style="margin-bottom:10px;display:flex;justify-content:flex-end;">
+        <button type="button" id="wake-lock-badge" class="wake-lock-pill">☀️ 螢幕常亮中</button>
+      </div>`
         : ''
     }
 
@@ -919,6 +1056,25 @@ function renderDetail() {
       showToast(`已標記為「${STATUS_META[recipe.status].label}」`);
     });
   });
+
+  // 釘選置頂切換
+  const detailPinBtn = document.getElementById('btn-detail-pin');
+  if (detailPinBtn) {
+    detailPinBtn.addEventListener('click', () => {
+      togglePinRecipe(recipe);
+      renderDetail();
+    });
+  }
+
+  // 螢幕常亮狀態顯示與點擊重啟
+  updateWakeLockBadge();
+  const wakeBadge = document.getElementById('wake-lock-badge');
+  if (wakeBadge) {
+    wakeBadge.addEventListener('click', async () => {
+      const ok = await acquireWakeLock();
+      showToast(ok ? '☀️ 螢幕常亮已開啟' : '目前無法啟用螢幕常亮（請確認未開啟低耗電模式）');
+    });
+  }
 
   // 防誤觸勾選切換（就地更新 DOM，不重繪整頁、不跳捲動位置）
   mainViewEl.querySelectorAll('[data-check-key]').forEach((row) => {

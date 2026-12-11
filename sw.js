@@ -1,11 +1,11 @@
-const CACHE_NAME = 'recipe-book-v14';
+const CACHE_NAME = 'recipe-book-v15';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=14',
+  './styles.css?v=15',
   './manifest.json',
   './icon.svg',
-  './js/app.js?v=14',
+  './js/app.js?v=15',
   './js/parser.js',
   './js/storage.js',
   './js/gas-sync.js',
