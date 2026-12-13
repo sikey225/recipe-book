@@ -4,7 +4,7 @@ import {
   textToIngredients,
   stepsToText,
   textToSteps
-} from './parser.js';
+} from './parser.js?v=16';
 import {
   generateId,
   loadRecipes,

@@ -24,12 +24,16 @@ const SECTION_RULES = [
       /^模具與設備$/,
       /^模具與工具$/,
       /^設備與模具$/,
+      /^設備與工具$/,
+      /^使用設備與工具$/,
+      /^烤焙模具與設備$/,
       /^使用模具與設備$/,
       /^使用模具$/,
       /^模具規格$/,
       /^所需工具$/,
       /^工具清單$/,
       /^使用器具$/,
+      /^器具選擇$/,
       /^模具$/,
       /^設備$/,
       /^器材$/,
@@ -41,6 +45,8 @@ const SECTION_RULES = [
     patterns: [
       /^材料清單與烘焙百分比$/,
       /^材料與烘焙百分比$/,
+      /^食材與烘焙百分比$/,
+      /^材料清單與比例$/,
       /^材料清單$/,
       /^食材清單$/,
       /^準備材料$/,
@@ -58,29 +64,27 @@ const SECTION_RULES = [
   {
     key: 'bakingParams',
     patterns: [
-      /^烘烤參數$/,
-      /^烘烤參數與時間$/,
+      /^(?:烘烤|烤焙)參數(?:與時間)?$/,
+      /^(?:烘烤|烤焙)溫度與時間$/,
+      /^(?:烘烤|烤焙)(?:設定|條件)$/,
+      /^(?:烘烤|烤焙)與發酵參數$/,
       /^烤溫與時間$/,
       /^烤溫設定$/,
       /^烤箱設定$/,
-      /^烘烤設定$/,
-      /^烘烤條件$/,
       /^烤溫$/,
-      /^爐溫$/
+      /^爐溫$/,
+      /^baking\s+parameters$/i
     ]
   },
   {
     key: 'steps',
     patterns: [
-      /^製作步驟$/,
-      /^料理步驟$/,
-      /^烹調步驟$/,
-      /^操作步驟$/,
-      /^步驟$/,
-      /^作法$/,
-      /^做法$/,
+      /^(?:詳細|詳盡|精簡|完整)?(?:製作|料理|烹調|烹飪|操作)?步驟(?:教學|詳解|說明)?$/,
+      /^(?:詳細|詳盡)?(?:作法|做法)$/,
       /^製作流程$/,
-      /^製作方法$/
+      /^製作方法$/,
+      /^step-by-step(?:\s+instructions)?$/i,
+      /^instructions$/i
     ]
   },
   {
@@ -88,14 +92,18 @@ const SECTION_RULES = [
     patterns: [
       /^備註與小撇步$/,
       /^小撇步與備註$/,
+      /^小撇步與注意事項$/,
+      /^注意事項與小撇步$/,
+      /^注意事項與保存(?:技巧|方式|建議)?$/,
+      /^備註與保存(?:技巧|方式|建議)?$/,
       /^小撇步$/,
       /^小貼士$/,
       /^備註$/,
       /^注意事項$/,
-      /^保存與復熱$/,
-      /^保存方式與復熱建議$/,
-      /^保存與復熱建議$/,
-      /^復熱建議$/,
+      /^保存(?:與復熱|與回溫|方式|技巧)(?:建議)?$/,
+      /^保存方式與(?:復熱|回溫)建議$/,
+      /^(?:復熱|回溫)建議$/,
+      /^notes?\s*&\s*tips$/i,
       /^tips$/i,
       /^notes?$/i
     ]
@@ -182,6 +190,7 @@ function stripMarkdownInline(str) {
   return String(str || '')
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/__(.+?)__/g, '$1')
+    .replace(/(?<!\*)\*([^*]+?)\*(?!\*)/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .trim();
@@ -458,13 +467,13 @@ function parseIngredientsBlock(lines) {
   while (i < lines.length) {
     const raw = lines[i];
     const trimmed = raw.trim();
-    if (!trimmed || /^---+$/.test(trimmed)) {
+    if (!trimmed || /^---+$/.test(trimmed) || /^[\s|]+$/.test(trimmed)) {
       i++;
       continue;
     }
 
-    // 略過表格上方的引用說明（> 麵糰總重約 416g...），避免混進材料勾選列
-    if (/^>\s*/.test(trimmed)) {
+    // 略過表格上方的引用說明或烘焙百分比基準句（避免混進材料勾選列）
+    if (/^>\s*/.test(trimmed) || /^以(?:總)?麵粉.*基準/.test(stripMarkdownInline(trimmed))) {
       i++;
       continue;
     }
@@ -525,12 +534,13 @@ function isStepStageHeading(rawLine, nextNonEmptyLine = '') {
     return true;
   }
 
-  // 4. Gemini 常見巢狀編號階段標題：例如「1. **準備溫熱液體:** 約 3 分鐘｜液體微溫不燙手.」
-  const numberedBoldStage = /^\d+[.、)）]\s*\*\*[^*]{2,32}[:：]?\*\*(?:\s*[:：]?\s*.{0,50})?$/.test(trimmed);
+  // 4. Gemini 常見巢狀編號階段標題：例如「1. **準備溫熱液體:** 約 3 分鐘｜液體微溫不燙手.」或「1. **番紅花浸泡**：」（底下接 * 條列）
+  const numberedBoldStage = /^\d+[.、)）]\s*\*\*[^*]{2,36}[:：]?\*\*(?:\s*[:：]?\s*.{0,50})?$/.test(trimmed);
   if (numberedBoldStage && !/。/.test(stripped)) {
-    const nextStartsAtOne = /^\s*1[.、)）]\s+/.test(nextNonEmptyLine || '');
+    const nextIsSubList = /^\s*(?:1[.、)）]|[-*•・])\s+/.test(nextNonEmptyLine || '');
+    const endsWithColon = /[:：]\s*$/.test(stripped);
     const hasStageMeta = /[|｜]|[:：]\s*\S+/.test(stripped);
-    if (nextStartsAtOne || (hasStageMeta && stripped.length <= 56)) {
+    if (nextIsSubList || endsWithColon || (hasStageMeta && stripped.length <= 56)) {
       return true;
     }
   }
@@ -638,7 +648,8 @@ function parseListBlock(lines) {
       .replace(/^\d+[.、)）]\s*/, '')
       .trim();
 
-    if (cleaned) items.push(cleaned);
+    // 略過僅為空分類標題的項目（如「使用設備與工具：」「烤焙溫度與時間：」）
+    if (cleaned && !/^[^：:]{2,14}[：:]$/.test(cleaned)) items.push(cleaned);
     i++;
   }
 
